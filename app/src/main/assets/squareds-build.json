@@ -1,0 +1,30 @@
+{
+  "applicationId": "dev.lelonio.square",
+  "versionName": "2.6.2-squareds.2",
+  "versionCode": 61,
+  "baseCommit": "af0c9fc95eb7c177682444ce009b204a6f8b9b45",
+  "releaseTag": "v2.6.2-squareds.2",
+  "upstreamReference": {
+    "tag": "v2.11.2",
+    "commit": "8768cbf6c5c98ce70e3b4eda746c90c4cba2c949",
+    "integration": "selected fixes; not full upstream parity"
+  },
+  "selectedCommits": [
+    "f915b4079beb",
+    "9f3d3cb89e77",
+    "83f3a99de8f1",
+    "0d52875e620b (YouTube download subset)",
+    "53b10f07bd90",
+    "d84a935c3284",
+    "bd645201f4c1 (existing keys)",
+    "Vietnamese and Simplified Chinese translations at upstream reference"
+  ],
+  "deferred": [
+    "Soloist",
+    "full graphics replacement",
+    "history migration",
+    "updater architecture changes",
+    "queue persistence migration",
+    "Web Playback SDK queue changes"
+  ]
+}
