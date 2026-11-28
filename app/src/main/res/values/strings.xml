@@ -8,7 +8,7 @@
     values-it.
 -->
 <resources>
-    <string name="app_name">Square</string>
+    <string name="app_name">SquareDS</string>
 
     <!-- Shared -->
     <string name="back">Back</string>
@@ -682,7 +682,7 @@
     <string name="youtube_signing_in">Signing in…</string>
     <string name="youtube_sign_in_private">Your password goes only to Google. Square keeps the session Google gives back.</string>
     <string name="equalizer">Equalizer</string>
-    <string name="thor_mode">AYN Thor dual-screen mode</string>
+    <string name="thor_mode">Dual-screen mode</string>
     <string name="thor_display_selection">Thor display assignment</string>
     <string name="thor_player_display">Player display</string>
     <string name="thor_panel_display">Panel display</string>
@@ -794,4 +794,9 @@
     <string name="local_change_association">Change artist association</string>
     <string name="thor_lower_player">Player on lower screen</string>
     <string name="thor_restore_dual">Restore dual-screen mode</string>
+    <string name="squareds_maintained_by">SquareDS development and maintenance</string>
+    <string name="square_original_project">Original Square project</string>
+    <string name="squareds_source_code">SquareDS source code</string>
+    <string name="dual_screen_unavailable">Dual-screen unavailable. Player and library remain on this screen.</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · selected fixes</string>
 </resources>

@@ -2,4 +2,6 @@
     <application>
         <activity android:name="dev.lelonio.square.debug.MotionProbeActivity" android:exported="false" android:theme="@style/Theme.Square" />
     </application>
+    <instrumentation android:name="dev.lelonio.square.debug.QueuePlaybackProbe" android:targetPackage="dev.lelonio.square" />
+    <instrumentation android:name="dev.lelonio.square.debug.DisplayTopologyProbe" android:targetPackage="dev.lelonio.square" />
 </manifest>

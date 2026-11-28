@@ -850,71 +850,30 @@ fun SettingsScreen(
 
         if (shown == SettingsPage.App && "system" in openGroups) groupEnd(Group.SYSTEM)
 
-        if (shown == SettingsPage.About) item("author") {
-            Section(stringResource(R.string.developed_by)) {
+        if (shown == SettingsPage.About) item("squareds-author") {
+            Section(stringResource(R.string.squareds_maintained_by)) {
+                AuthorRow("srBenjamin1", "https://github.com/srBenjamin1")
+            }
+        }
+        if (shown == SettingsPage.About) item("original-author") {
+            Section(stringResource(R.string.square_original_project)) {
                 val uriHandler = LocalUriHandler.current
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .thorFocus().clickable { uriHandler.openUri(GITHUB_URL) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // GitHub serves the account picture at `<user>.png`, so the
-                    // avatar follows whatever it is set to rather than being a
-                    // copy checked in here.
-                    Artwork(
-                        url = "$GITHUB_URL.png",
-                        title = GITHUB_USER,
-                        modifier = Modifier
-                            .size(54.dp)
-                            .softShadow(CircleShape, elevation = 10.dp),
-                        corner = 27.dp,
-                        decodeSize = 54.dp,
-                    )
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .padding(start = 14.dp),
-                    ) {
-                        Text(GITHUB_USER, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            GITHUB_URL.removePrefix("https://"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                        )
-                    }
-                    Icon(
-                        PhosphorIcons.Regular.ArrowUpRight,
-                        contentDescription = null,
-                        tint = InkDim,
-                        modifier = Modifier.size(18.dp),
-                    )
+                AuthorRow(GITHUB_USER, GITHUB_URL)
+                RowDivider()
+                ActionRow("https://github.com/Lelonio/Square", destructive = false, icon = PhosphorIcons.Regular.ArrowUpRight) {
+                    uriHandler.openUri("https://github.com/Lelonio/Square")
                 }
                 RowDivider()
-                // Beside the name rather than under About: it is about the
-                // person who makes the app, not about the build.
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .thorFocus().clickable { uriHandler.openUri(KOFI_URL) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.support_development), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            KOFI_URL.removePrefix("https://"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkDim,
-                        )
-                    }
-                    Icon(
-                        PhosphorIcons.Regular.ArrowUpRight,
-                        contentDescription = null,
-                        tint = InkDim,
-                        modifier = Modifier.size(18.dp),
-                    )
+                ActionRow(stringResource(R.string.support_development), destructive = false, icon = PhosphorIcons.Regular.ArrowUpRight) {
+                    uriHandler.openUri(KOFI_URL)
+                }
+            }
+        }
+        if (shown == SettingsPage.About) item("squareds-source") {
+            Section(stringResource(R.string.squareds_source_code)) {
+                val uriHandler = LocalUriHandler.current
+                ActionRow("https://github.com/srBenjamin1/SquareDS", destructive = false, icon = PhosphorIcons.Regular.ArrowUpRight) {
+                    uriHandler.openUri("https://github.com/srBenjamin1/SquareDS")
                 }
             }
         }
@@ -931,7 +890,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    "Square ${BuildConfig.VERSION_NAME}",
+                    "SquareDS ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -940,6 +899,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = InkDim,
                 )
+                Text(stringResource(R.string.squareds_upstream_reference), style = MaterialTheme.typography.bodySmall, color = InkDim)
             }
         }
 
@@ -1271,7 +1231,7 @@ private fun StorageChart() {
 @Composable
 private fun IndexFooter() {
     Text(
-        "Square ${BuildConfig.VERSION_NAME}",
+        "SquareDS ${BuildConfig.VERSION_NAME}",
         style = MaterialTheme.typography.bodySmall,
         color = InkDim,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -2493,12 +2453,54 @@ private fun RowDivider() {
 }
 
 @Composable
+private fun AuthorRow(user: String, profileUrl: String) {
+    val uriHandler = LocalUriHandler.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .thorFocus().clickable { uriHandler.openUri(profileUrl) }
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // GitHub serves the account picture at `<user>.png`, so the
+        // avatar follows whatever it is set to rather than being a
+        // copy checked in here.
+        Artwork(
+            url = "$profileUrl.png",
+            title = user,
+            modifier = Modifier
+                .size(54.dp)
+                .softShadow(CircleShape, elevation = 10.dp),
+            corner = 27.dp,
+            decodeSize = 54.dp,
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 14.dp),
+        ) {
+            Text(user, style = MaterialTheme.typography.titleMedium)
+            Text(
+                profileUrl,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkDim,
+            )
+        }
+        Icon(
+            PhosphorIcons.Regular.ArrowUpRight,
+            contentDescription = null,
+            tint = InkDim,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+
+@Composable
 private fun ThorDisplaySelection() {
     val context = LocalContext.current
     val manager = remember(context) { ThorDisplayManager(context) }
     val displays by manager.displays.collectAsStateWithLifecycle()
-    var playerId by remember(manager) { mutableStateOf(displays.primaryId) }
-    var panelId by remember(manager) { mutableStateOf(displays.secondaryId) }
     var choosingPlayer by remember { mutableStateOf(true) }
 
     DisposableEffect(manager) {
@@ -2524,13 +2526,13 @@ private fun ThorDisplaySelection() {
         displays.available.forEach { display ->
             ThorDisplayChoice(
                 display = display,
-                selected = if (choosingPlayer) display.id == playerId else display.id == panelId,
+                selected = if (choosingPlayer) display.id == displays.primaryId else display.id == displays.secondaryId,
                 onClick = {
-                    if (choosingPlayer) playerId = display.id else panelId = display.id
-                    manager.setManualSelection(
-                        if (choosingPlayer) display.id else playerId,
-                        if (choosingPlayer) panelId else display.id,
-                    )
+                    val playerId = if (choosingPlayer) display.id else
+                        if (display.id == displays.primaryId) displays.secondaryId else displays.primaryId
+                    val browserId = if (!choosingPlayer) display.id else
+                        if (display.id == displays.secondaryId) displays.primaryId else displays.secondaryId
+                    manager.setManualSelection(playerId, browserId)
                 },
             )
         }

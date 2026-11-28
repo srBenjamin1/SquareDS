@@ -731,4 +731,9 @@
     <string name="local_change_association">Cambiar asociación de artista</string>
     <string name="thor_lower_player">Reproductor en pantalla inferior</string>
     <string name="thor_restore_dual">Restaurar modo dual-screen</string>
+    <string name="squareds_maintained_by">Desarrollo y mantenimiento de SquareDS</string>
+    <string name="square_original_project">Proyecto original Square</string>
+    <string name="squareds_source_code">Código fuente de SquareDS</string>
+    <string name="dual_screen_unavailable">La doble pantalla no está disponible. El reproductor y la biblioteca siguen en esta pantalla.</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · correcciones seleccionadas</string>
 </resources>

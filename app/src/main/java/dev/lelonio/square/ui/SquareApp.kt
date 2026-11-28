@@ -420,7 +420,7 @@ fun SquareApp(
      * handed to Spotify as the context itself.
      */
     onPlay: (List<CatalogTrack>, Int, String?, Boolean, String, Long) -> Unit,
-    /** Appends one track to the end of the queue; see the swipe gesture on rows. */
+    /** Adds a manual FIFO request; the player places it before the remaining context. */
     onEnqueue: (CatalogTrack) -> Unit,
     /** Appends multiple tracks to the end of the queue; used by Autoplay. */
     onEnqueueAll: (List<CatalogTrack>) -> Unit = {},
@@ -618,7 +618,7 @@ fun SquareApp(
         onUndo = queueUndo?.let { taken ->
             {
                 // From the first down, so each goes back to the place it had.
-                player?.let { p -> taken.forEach { (at, item) -> p.addMediaItem(minOf(at, p.mediaItemCount), item) } }
+                player?.let { p -> taken.forEach { (at, item) -> p.addMediaItem(minOf(at, p.mediaItemCount), dev.lelonio.square.playback.restoreQueueItem(item)) } }
                 queueUndo = null
             }
         },

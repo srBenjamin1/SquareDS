@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Square</string>
+    <string name="app_name">SquareDS</string>
     <string name="back">뒤로</string>
     <string name="close">닫기</string>
     <string name="skip">건너뛰기</string>
@@ -673,4 +673,9 @@
     <string name="podcasts">팟캐스트</string>
     <string name="new_episodes">내 팟캐스트의 새 에피소드</string>
     <string name="podcast_count">팟캐스트 %1$d개</string>
+    <string name="squareds_maintained_by">SquareDS 개발 및 유지 관리</string>
+    <string name="square_original_project">원본 Square 프로젝트</string>
+    <string name="squareds_source_code">SquareDS 소스 코드</string>
+    <string name="dual_screen_unavailable">듀얼 화면을 사용할 수 없습니다. 플레이어와 라이브러리는 이 화면에 표시됩니다.</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · 선택된 수정 사항</string>
 </resources>

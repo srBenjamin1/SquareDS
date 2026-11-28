@@ -664,4 +664,9 @@
     <string name="podcasts">पॉडकास्ट</string>
     <string name="new_episodes">आपके पॉडकास्ट के नए एपिसोड</string>
     <string name="podcast_count">%1$d पॉडकास्ट</string>
+    <string name="squareds_maintained_by">SquareDS का विकास और रखरखाव</string>
+    <string name="square_original_project">मूल Square प्रोजेक्ट</string>
+    <string name="squareds_source_code">SquareDS का स्रोत कोड</string>
+    <string name="dual_screen_unavailable">दूसरी स्क्रीन उपलब्ध नहीं है। प्लेयर और लाइब्रेरी इसी स्क्रीन पर रहेंगे।</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · चयनित सुधार</string>
 </resources>

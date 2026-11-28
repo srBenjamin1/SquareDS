@@ -649,4 +649,9 @@
     <string name="podcasts">Podcasts</string>
     <string name="new_episodes">Novos episódios dos seus podcasts</string>
     <string name="podcast_count">%1$d podcasts</string>
+    <string name="squareds_maintained_by">Desenvolvimento e manutenção do SquareDS</string>
+    <string name="square_original_project">Projeto original Square</string>
+    <string name="squareds_source_code">Código-fonte do SquareDS</string>
+    <string name="dual_screen_unavailable">Ecrã duplo indisponível. O leitor e a biblioteca permanecem neste ecrã.</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · correções selecionadas</string>
 </resources>

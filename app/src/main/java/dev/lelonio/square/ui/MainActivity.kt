@@ -14,8 +14,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -38,29 +36,64 @@ private const val ACTION_TOGGLE = "dev.lelonio.square.PIP_TOGGLE"
 const val EXTRA_THOR_BYPASS = "dev.lelonio.square.THOR_BYPASS"
 const val ACTION_THOR_MODE_CHANGED = "dev.lelonio.square.THOR_MODE_CHANGED"
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MainActivity : ComponentActivity() {
 
     private var controller by mutableStateOf<MediaController?>(null)
+    private var controllerGeneration = 0
+    private lateinit var displayCoordinator: dev.lelonio.square.thor.display.ThorDisplayManager
     private var thorPlayerMode by mutableStateOf(false)
     private var lowerOnly by mutableStateOf(false)
     private val thorModeReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
             if (intent.action != ACTION_THOR_MODE_CHANGED) return
-            val enabled = intent.getBooleanExtra("enabled", false)
-            val manager = dev.lelonio.square.thor.display.ThorDisplayManager(this@MainActivity)
-            try {
-                if (enabled) {
-                    thorPlayerMode = manager.launchPanel(this@MainActivity)
-                    if (!thorPlayerMode) appPreferences().setThorMode(false)
-                } else {
-                    dev.lelonio.square.thor.display.ThorPresentation.reset()
-                    manager.closePair(this@MainActivity)
-                    thorPlayerMode = false
-                }
-            } finally {
-                manager.close()
-            }
+            if (intent.getBooleanExtra("launch_failed", false)) {
+                fallbackToSingleScreen()
+            } else reconcileDisplays()
         }
+    }
+
+    private fun fallbackToSingleScreen() {
+        thorPlayerMode = false
+        lowerOnly = false
+        dev.lelonio.square.thor.display.ThorPresentation.reset()
+        displayCoordinator.closePair(this)
+    }
+
+    private var lastDisplayPair: Pair<Int, Int?>? = null
+    private fun reconcileDisplays() {
+        if (!::displayCoordinator.isInitialized || isFinishing || isDestroyed) return
+        val pair = displayCoordinator.displays.value
+        // Lid/system sleep is not a disconnection: retain LOWER_ONLY until the panels wake.
+        if (pair.isSleeping && appPreferences().thorMode.value && !intent.getBooleanExtra(EXTRA_THOR_BYPASS, false)) return
+        if (!appPreferences().thorMode.value || intent.getBooleanExtra(EXTRA_THOR_BYPASS, false) ||
+            pair.secondaryId == null || !displayCoordinator.supportsSecondaryActivities) {
+            lastDisplayPair = null
+            if (thorPlayerMode || lowerOnly) {
+                fallbackToSingleScreen()
+                // A hidden lower-only host must become usable when its browser display disappears.
+                displayCoordinator.restorePlayer(this)
+            }
+            return
+        }
+        val mapping = pair.primaryId to pair.secondaryId
+        if (mapping == lastDisplayPair && thorPlayerMode) return
+        lastDisplayPair = mapping
+        if (windowManager.defaultDisplay.displayId != pair.primaryId && !displayCoordinator.restorePlayer(this)) {
+            fallbackToSingleScreen()
+            return
+        }
+        thorPlayerMode = displayCoordinator.launchPanel(this)
+        if (!thorPlayerMode) {
+            fallbackToSingleScreen()
+            android.widget.Toast.makeText(this, getString(dev.lelonio.square.R.string.dual_screen_unavailable), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(thorModeReceiver) }
+        if (::displayCoordinator.isInitialized) displayCoordinator.close()
+        super.onDestroy()
     }
 
     /**
@@ -98,12 +131,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val app = application as dev.lelonio.square.SquareApplication
-        val thorDisplays = dev.lelonio.square.thor.display.ThorDisplayManager(this)
-        thorPlayerMode = !intent.getBooleanExtra(EXTRA_THOR_BYPASS, false) &&
-            app.preferences.thorMode.value &&
-            thorDisplays.launchPanel(this)
-        thorDisplays.close()
+        ContextCompat.registerReceiver(
+            this,
+            thorModeReceiver,
+            android.content.IntentFilter(ACTION_THOR_MODE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        displayCoordinator = dev.lelonio.square.thor.display.ThorDisplayManager(this)
+        lifecycleScope.launch {
+            displayCoordinator.displays.collect { reconcileDisplays() }
+        }
         lifecycleScope.launch {
             dev.lelonio.square.thor.display.ThorPresentation.mode.collect { mode ->
                 lowerOnly = mode == dev.lelonio.square.thor.display.ThorPresentation.Mode.LOWER_ONLY
@@ -327,6 +364,13 @@ class MainActivity : ComponentActivity() {
             openPlayer++
         }
         takeLink(intent)
+        window.decorView.post {
+            val expected = intent.getIntExtra(ThorActivity.EXTRA_DISPLAY_ID, -1)
+            if (expected >= 0 && windowManager.defaultDisplay.displayId != expected) {
+                fallbackToSingleScreen()
+                android.widget.Toast.makeText(this, getString(dev.lelonio.square.R.string.dual_screen_unavailable), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /**
@@ -359,6 +403,9 @@ class MainActivity : ComponentActivity() {
             getBooleanExtra(dev.lelonio.square.playback.EXTRA_OPEN_PLAYER, false)
 
     override fun onStart() {
+        lastDisplayPair = null
+        displayCoordinator.refresh()
+        reconcileDisplays()
         if (!appPreferences().thorMode.value && thorPlayerMode) {
             thorPlayerMode = false
             lowerOnly = false
@@ -381,19 +428,19 @@ class MainActivity : ComponentActivity() {
             android.content.IntentFilter(ACTION_LISTEN).apply { addAction(ACTION_TOGGLE) },
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        ContextCompat.registerReceiver(
-            this,
-            thorModeReceiver,
-            android.content.IntentFilter(ACTION_THOR_MODE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
         super.onStart()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        val generation = ++controllerGeneration
         val future = MediaController.Builder(this, token).buildAsync()
         future.addListener(
             {
                 // The activity may already be stopping by the time this lands.
-                controller = runCatching { future.get() }.getOrNull()
+                val connected = runCatching { future.get() }.getOrNull()
+                if (generation != controllerGeneration || isDestroyed || isFinishing) {
+                    connected?.release()
+                    return@addListener
+                }
+                controller = connected
                 // The floating window's own button has to say what it does now,
                 // and the system only redraws it when the parameters are set
                 // again.
@@ -409,215 +456,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        controllerGeneration++
         touchRefreshRate.reset()
         runCatching { unregisterReceiver(listenRequest) }
-        runCatching { unregisterReceiver(thorModeReceiver) }
         controller?.release()
         controller = null
         super.onStop()
     }
 
     /** Sends the visible list to the session, starting at the tapped track. */
-    private fun play(
-        tracks: List<CatalogTrack>,
-        index: Int,
-        contextUri: String? = null,
-        asContext: Boolean = false,
-        contextLabel: String = "",
-        /**
-         * Where in the track to start, for playback that is being picked up
-         * rather than begun: bringing the music back from another device is the
-         * one caller that has somewhere to resume from. Starting at zero and
-         * seeking afterwards is not the same thing, and sounds like it: the
-         * track begins, then jumps.
-         */
-        positionMs: Long = 0L,
-    ) {
-        val player = controller ?: return
+    private val playbackCommands by lazy { dev.lelonio.square.playback.PlaybackCommands(this) { controller } }
 
-        // An episode picks up where the listener left it, from whichever list
-        // it was tapped in; see EpisodeProgress.
-        val tapped = tracks.getOrNull(index)
-        @Suppress("NAME_SHADOWING")
-        val positionMs = if (positionMs == 0L && tapped?.isEpisode == true) {
-            (application as dev.lelonio.square.SquareApplication).episodeProgress.resumeFor(tapped)
-        } else {
-            positionMs
-        }
+    private fun play(tracks: List<CatalogTrack>, index: Int, contextUri: String? = null,
+        asContext: Boolean = false, contextLabel: String = "", positionMs: Long = 0L) =
+        playbackCommands.play(tracks, index, contextUri, asContext, contextLabel, positionMs)
 
-        // Offline, the queue is only what can actually be played.
-        //
-        // The rows for the rest are already inert, so nothing here is being
-        // taken away that the listener could have chosen — but a queue is not
-        // only what was tapped. Left whole it would advance into a track that
-        // cannot be fetched, and the silence after a downloaded song would look
-        // like the download had failed rather than like the song after it was
-        // never here. Files on the phone play in every mode; they were never
-        // coming over the network.
-        val reachable = if (!dev.lelonio.square.playback.OfflineMode.active.value) {
-            tracks
-        } else {
-            val here = (application as dev.lelonio.square.SquareApplication)
-                .downloads.files.value
-            tracks.filter { it.uri.startsWith("local:") || it.localFile != null || it.uri in here }
-        }
+    private fun enqueue(track: CatalogTrack) = playbackCommands.enqueue(track)
+    private fun enqueueAll(tracks: List<CatalogTrack>) = playbackCommands.enqueueAll(tracks)
 
-        // One player plays a queue: Spotify's engine or the phone's own files,
-        // not both. A Spotify playlist's local entries are Spotify's to play —
-        // the engine opens the matched file between the streamed tracks — and
-        // an entry with no file on this phone is left out, as the engine could
-        // only skip it. The phone's own shelf plays on the files' own player.
-        val local = dev.lelonio.square.data.LocalLibrary
-        val tappedLocal = tracks.getOrNull(index)?.uri?.let(local::isLocal) == true
-        val playable = reachable.filter {
-            local.isLocal(it.uri) == tappedLocal && (!local.isSpotifyLocal(it.uri) || it.localFile != null)
-        }
-        if (playable.isEmpty()) return
-
-        // The song that was tapped keeps its place, wherever the filtering left
-        // it; falling back to the top rather than to whatever now sits at the
-        // old index, which would be a different song entirely.
-        val wanted = tracks.getOrNull(index)?.uri
-        val start = playable.indexOfFirst { it.uri == wanted }.coerceAtLeast(0)
-
-        player.setMediaItems(
-            // The phone's files out of a Spotify playlist are not that
-            // playlist to the engine, which would load the context from
-            // Spotify and play its tracks instead.
-            playable.map {
-                val spotifyContext = tappedLocal && contextUri?.startsWith("spotify:") == true
-                toMediaItem(it, contextUri.takeUnless { spotifyContext }, asContext && !spotifyContext, contextLabel)
-            },
-            start,
-            positionMs,
-        )
-        player.prepare()
-        player.play()
-    }
-
-    /**
-     * Appends one track to the end of the queue.
-     *
-     * Starts playback when nothing is loaded: queueing onto an idle player and
-     * having nothing happen reads as the gesture having failed.
-     */
-    private fun enqueue(track: CatalogTrack) {
-        val player = controller ?: return
-        if (!dev.lelonio.square.data.local.LocalQueuePolicy.canAppend(player.currentMediaItem?.mediaId, track.uri)) {
-            android.widget.Toast.makeText(this, getString(dev.lelonio.square.R.string.local_no_mixed_queue), android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-        val wasEmpty = player.mediaItemCount == 0
-        // The index is a formality: the item asks to play next and the queue in
-        // the service picks the place, because only it knows where the run of
-        // already-queued tracks ends.
-        player.addMediaItem(toMediaItem(track, playNext = true))
-        if (wasEmpty) {
-            player.prepare()
-            player.play()
-        } else {
-            // Said, because nothing on screen changes: the song went somewhere
-            // the listener cannot see from here.
-            android.widget.Toast.makeText(
-                this,
-                getString(dev.lelonio.square.R.string.added_to_queue, track.name),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-
-    /**
-     * Appends multiple tracks to the end of the queue (used for continuous Autoplay).
-     */
-    private fun enqueueAll(tracks: List<CatalogTrack>) {
-        val player = controller ?: return
-        if (tracks.isEmpty()) return
-        val wasEmpty = player.mediaItemCount == 0
-        val items = tracks.map { toMediaItem(it, playNext = false) }
-        player.addMediaItems(items)
-        if (wasEmpty) {
-            player.prepare()
-            player.play()
-        }
-    }
-
-    private fun toMediaItem(
-        track: CatalogTrack,
-        contextUri: String? = null,
-        asContext: Boolean = false,
-        contextLabel: String = "",
-        playNext: Boolean = false,
-    ): MediaItem =
-        MediaItem.Builder()
-            // The media id carries the track's URI; PlayQueue refuses anything else.
-            .setMediaId(track.uri)
-            // The same URI again, as the thing to play. The librespot player
-            // ignores it and works off the media id, but ExoPlayer — which is
-            // what the YouTube backend uses — plays the URI and nothing else;
-            // its resolver turns a `ytmusic:` one into a real stream at load.
-            .setUri(track.uri)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(track.name)
-                    .setArtist(track.artist)
-                    .setAlbumTitle(track.album)
-                    // Left unset when unknown rather than sent as zero: some of
-                    // YouTube's shelves carry no length, and a zero here would
-                    // win over the one the player works out from the stream.
-                    .setDurationMs(track.durationMs.takeIf { it > 0 })
-                    // The copy saved beside the download, when there is one.
-                    //
-                    // Not a fallback but a preference, the same way the app's
-                    // own artwork reads it: the URL names the picture, so the
-                    // bytes cannot have changed, and a file plays offline while
-                    // a URL is a fetch that fails. The notification was the one
-                    // place still handed the URL, so a downloaded song played
-                    // with a blank tile on the lock screen.
-                    .setArtworkUri(
-                        track.artworkUrl?.let { url ->
-                            dev.lelonio.square.download.DownloadExtras.fileOf(url, "art")
-                                ?.let(android.net.Uri::fromFile)
-                                ?: android.net.Uri.parse(url)
-                        },
-                    )
-                    // Where the queue came from, carried with the item because
-                    // the engine lives in the service and this is the only
-                    // channel between them that survives the session boundary.
-                    .setExtras(
-                        android.os.Bundle().apply {
-                            contextUri?.let { putString(EXTRA_CONTEXT_URI, it) }
-                            putBoolean(EXTRA_CONTEXT_ORDERED, asContext)
-                            if (contextLabel.isNotEmpty()) {
-                                putString(EXTRA_CONTEXT_LABEL, contextLabel)
-                            }
-                            // So the artist's name in the player is a way to
-                            // reach them, rather than a caption.
-                            track.artistUri?.let { putString(EXTRA_ARTIST_URI, it) }
-                            // And the record, so its name under the title is a
-                            // way in as well.
-                            track.albumUri?.let { putString(EXTRA_ALBUM_URI, it) }
-                            // Marked in the player the way every other client
-                            // marks it, and only when it is true.
-                            if (track.explicit) putBoolean(EXTRA_EXPLICIT, true)
-                            // And each credited artist separately, so a track
-                            // by two people opens the one that was pressed.
-                            val credited = track.artists.filter { it.uri != null }
-                            if (credited.isNotEmpty()) {
-                                putStringArrayList(
-                                    EXTRA_ARTIST_NAMES,
-                                    ArrayList(credited.map { it.name }),
-                                )
-                                putStringArrayList(
-                                    EXTRA_ARTIST_URIS,
-                                    ArrayList(credited.map { it.uri!! }),
-                                )
-                            }
-                            if (playNext) putBoolean(EXTRA_PLAY_NEXT, true)
-                        },
-                    )
-                    .build(),
-            )
-            .build()
 }
 
 /** A `spotify:` URI the app was opened with, and which opening it was. */

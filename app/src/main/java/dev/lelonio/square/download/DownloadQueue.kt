@@ -50,6 +50,7 @@ import org.json.JSONObject
  *   is the distinction that stops a tunnel from burning five attempts on every
  *   remaining track of a playlist.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class DownloadQueue(
     context: Context,
     private val store: DownloadStore,
@@ -215,6 +216,7 @@ class DownloadQueue(
                     continue
                 }
 
+                youTubeOffline = false
                 val batch = pending.take(PARALLEL)
                 val currentUri = batch.firstOrNull()
                 publish(waiting = null, currentTrackUri = currentUri)
@@ -227,7 +229,7 @@ class DownloadQueue(
                 // Without this the pump would find them pending again
                 // immediately and spin at full speed against whatever said no.
                 if (outcomes.all { it == Outcome.NOT_NOW }) {
-                    publish(waiting = Waiting.ENGINE)
+                    publish(waiting = if (youTubeOffline) Waiting.NETWORK else Waiting.ENGINE)
                     if (throttled) {
                         delay(coolOff)
                         coolOff = (coolOff * 2).coerceAtMost(MAX_COOL_OFF_MS)
@@ -329,7 +331,7 @@ class DownloadQueue(
                         coversTried += uri
                         // A YouTube Music song has no engine record to ask; its
                         // cover is the one the store kept with the song.
-                        val cover = if (uri.startsWith(YouTubeBackend.TRACK_PREFIX)) {
+                        val cover = if (YouTubeBackend.isSong(uri)) {
                             store.trackOf(uri)?.artworkUrl ?: return@async
                         } else {
                             runCatching { NativeBridge.downloadState(uri) }
@@ -375,7 +377,7 @@ class DownloadQueue(
 
         for (uri in missing) {
             extrasTried += uri
-            if (uri.startsWith(YouTubeBackend.TRACK_PREFIX)) {
+            if (YouTubeBackend.isSong(uri)) {
                 store.trackOf(uri)?.artworkUrl?.let { runCatching { DownloadExtras.keep(it, "art") } }
                 continue
             }
@@ -421,7 +423,7 @@ class DownloadQueue(
             // The rest is Spotify's: its words, its tall pictures and its
             // Canvas are looked up by a Spotify track, and a YouTube Music song
             // would be asked about them on every run and never have them.
-            (!trackUri.startsWith(YouTubeBackend.TRACK_PREFIX) && needsSpotifyExtras(trackUri))
+            (!YouTubeBackend.isSong(trackUri) && needsSpotifyExtras(trackUri))
 
     private fun needsSpotifyExtras(trackUri: String): Boolean =
         !DownloadExtras.asked("lyrics", trackUri) ||
@@ -448,7 +450,7 @@ class DownloadQueue(
     private enum class Outcome { DONE, FAILED, NOT_NOW }
 
     private suspend fun attempt(trackUri: String): Outcome {
-        if (trackUri.startsWith(YouTubeBackend.TRACK_PREFIX)) return attemptYouTube(trackUri)
+        if (YouTubeBackend.isSong(trackUri)) return attemptYouTube(trackUri)
         val kbps = settings.quality.value.kbps
         val outcome = runCatching {
             withContext(Dispatchers.IO) { NativeBridge.downloadTrack(trackUri, kbps) }
@@ -517,13 +519,23 @@ class DownloadQueue(
             // Taken off the list while it was coming.
             error is kotlinx.coroutines.CancellationException -> Outcome.FAILED
             // The network, which is worth another go once it is back.
-            error is java.io.IOException -> Outcome.NOT_NOW
+            error is java.io.IOException && !online() -> {
+                youTubeOffline = true
+                Outcome.NOT_NOW
+            }
             else -> {
                 store.onFailed(trackUri, error?.message.orEmpty().ifEmpty { "download failed" })
                 Outcome.FAILED
             }
         }
     }
+
+    @Volatile private var youTubeOffline = false
+
+    // INTERNET rather than VALIDATED: private DNS/VPNs may block Android's validation probe.
+    private fun online(): Boolean = connectivity?.activeNetwork
+        ?.let { connectivity.getNetworkCapabilities(it) }
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 
     /**
      * Everything a downloaded song carries besides the song: the sleeve, the

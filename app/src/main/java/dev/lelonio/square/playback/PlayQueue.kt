@@ -397,7 +397,7 @@ class PlayQueue {
      */
     fun addFromMediaItems(index: Int, mediaItems: List<MediaItem>) {
         val tracks = mediaItems.mapNotNull(::toTrack)
-        if (tracks.isNotEmpty() && tracks.all { it.queued }) insertNext(tracks)
+        if (tracks.isNotEmpty() && tracks.all { it.queued } && mediaItems.none { it.mediaMetadata.extras?.getBoolean(EXTRA_QUEUE_RESTORE_POSITION) == true }) insertNext(tracks)
         else add(index, tracks)
     }
 

@@ -23,14 +23,23 @@ data class ThorDisplayInfo(
 ) {
     val isPresentation: Boolean get() = flags and Display.FLAG_PRESENTATION != 0
     val isOn: Boolean get() = state == Display.STATE_ON
+    // Rotation changes neither identity nor roles. Ambiguous equal panels remain user-selectable.
+    val signature: String get() = "$name|${minOf(width, height)}x${maxOf(width, height)}|${flags and Display.FLAG_PRESENTATION}"
 }
 
 data class ThorDisplays(
     val primaryId: Int,
     val secondaryId: Int?,
     val available: List<ThorDisplayInfo>,
-)
+) {
+    val isSleeping: Boolean get() = available.isNotEmpty() && available.none { it.isOn }
+    fun forRole(role: DisplayRole): Int? = when (role) {
+        DisplayRole.PLAYER -> primaryId
+        DisplayRole.BROWSER -> secondaryId
+    }
+}
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ThorDisplayManager(context: Context) {
     private val appContext = context.applicationContext
     private val displayManager = appContext.getSystemService(DisplayManager::class.java)
@@ -43,9 +52,13 @@ class ThorDisplayManager(context: Context) {
         override fun onDisplayRemoved(displayId: Int) = refresh()
         override fun onDisplayChanged(displayId: Int) = refresh()
     }
+    private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key?.startsWith("thor_") == true) refresh()
+    }
 
     init {
-        displayManager.registerDisplayListener(listener, null)
+        displayManager.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
     }
 
     fun refresh() {
@@ -54,58 +67,68 @@ class ThorDisplayManager(context: Context) {
 
     fun close() {
         displayManager.unregisterDisplayListener(listener)
+        preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
     }
 
     fun setManualSelection(playerDisplayId: Int?, panelDisplayId: Int?) {
+        val available = readDisplays().available
+        if (playerDisplayId != null && available.none { it.id == playerDisplayId && it.isOn }) return
+        if (panelDisplayId != null && available.none { it.id == panelDisplayId && it.isOn }) return
+        val browserId = panelDisplayId?.takeUnless { it == playerDisplayId }
         preferences.edit()
             .apply {
                 if (playerDisplayId == null) remove("thor_player_display")
                 else putString("thor_player_display", playerDisplayId.toString())
-                if (panelDisplayId == null) remove("thor_panel_display")
-                else putString("thor_panel_display", panelDisplayId.toString())
+                if (browserId == null) remove("thor_panel_display")
+                else putString("thor_panel_display", browserId.toString())
+                putString("thor_player_signature", available.firstOrNull { it.id == playerDisplayId }?.signature)
+                putString("thor_panel_signature", available.firstOrNull { it.id == browserId }?.signature)
             }
             .apply()
         refresh()
     }
 
-    /** Launches only the secondary surface; the owning activity stays on display 0. */
+    /** Launches our browser activity on its resolved role; no system-level app moving. */
     fun launchPanel(activity: Activity): Boolean {
         val pair = readDisplays()
-        val panelDisplayId = pair.secondaryId ?: return false
+        val panelDisplayId = pair.forRole(DisplayRole.BROWSER) ?: return false
         val panel = pair.available.firstOrNull { it.id == panelDisplayId }
         if (panel == null || !panel.isOn) {
             Log.w(TAG, "Panel launch deferred: display $panelDisplayId is ${panel?.stateName()}")
             return false
         }
-        return try {
-            activity.startActivity(
+        return launch(activity,
                 Intent(activity, ThorActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra(ThorActivity.EXTRA_ROLE, ThorActivity.ROLE_PANEL)
-                    .putExtra(ThorActivity.EXTRA_DISPLAY_ID, panelDisplayId),
-                ActivityOptions.makeBasic().setLaunchDisplayId(panelDisplayId).toBundle(),
-            )
-            true
-        } catch (error: SecurityException) {
-            Log.w(TAG, "Firmware denied panel launch on display $panelDisplayId", error)
-            false
-        } catch (error: android.content.ActivityNotFoundException) {
-            Log.e(TAG, "Thor panel activity is not available", error)
-            false
-        }
+                    .putExtra(ThorActivity.EXTRA_DISPLAY_ID, panelDisplayId), panelDisplayId)
     }
 
-    /** Bring back the existing singleTask upper activity; no player/session is recreated. */
-    fun restorePlayer(activity: Activity): Boolean = try {
-        activity.startActivity(
-            Intent(activity, dev.lelonio.square.ui.MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            ActivityOptions.makeBasic().setLaunchDisplayId(readDisplays().primaryId).toBundle(),
-        )
-        true
-    } catch (failure: RuntimeException) {
-        Log.w(TAG, "Unable to restore upper surface", failure)
-        false
+    /** Bring the existing PLAYER task to its assigned display without recreating the session. */
+    fun restorePlayer(activity: Activity): Boolean {
+        val playerId = readDisplays().forRole(DisplayRole.PLAYER) ?: return false
+        val intent = Intent(activity, dev.lelonio.square.ui.MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(ThorActivity.EXTRA_DISPLAY_ID, playerId)
+        return launch(activity, intent, playerId)
+    }
+
+    val supportsSecondaryActivities: Boolean get() = appContext.packageManager.hasSystemFeature(
+        android.content.pm.PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)
+
+    private fun launch(activity: Activity, intent: Intent, displayId: Int): Boolean {
+        if (displayId != Display.DEFAULT_DISPLAY && !supportsSecondaryActivities) return false
+        val display = displayManager.getDisplay(displayId) ?: return false
+        if (!display.isValid || display.state != Display.STATE_ON) return false
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 29 &&
+                !appContext.getSystemService(android.app.ActivityManager::class.java).isActivityStartAllowedOnDisplay(activity, displayId, intent)) return false
+            activity.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
+            true
+        } catch (failure: RuntimeException) {
+            Log.w(TAG, "Display launch rejected: id=$displayId; keeping single-screen UI available", failure)
+            false
+        }
     }
 
     fun closePair(context: Context) {
@@ -115,7 +138,7 @@ class ThorDisplayManager(context: Context) {
     }
 
     private fun readDisplays(): ThorDisplays {
-        val available = displayManager.displays.map { display ->
+        val available = displayManager.displays.filter { it.isValid }.map { display ->
             val metrics = android.util.DisplayMetrics()
             display.getRealMetrics(metrics)
             ThorDisplayInfo(
@@ -137,24 +160,9 @@ class ThorDisplayManager(context: Context) {
             )
         }
 
-        val defaultId = Display.DEFAULT_DISPLAY
-        val configuredPlayer = preferences.getString("thor_player_display", null)?.toIntOrNull()
-        val configuredPanel = preferences.getString("thor_panel_display", null)?.toIntOrNull()
-        val player = available.firstOrNull { it.id == configuredPlayer }
-            ?: available.firstOrNull { it.id == defaultId }
-        val panel = available.firstOrNull { it.id == configuredPanel && it.id != player?.id }
-            ?: available.firstOrNull {
-                it.id != player?.id && it.isPresentation && it.isOn
-            }
-            ?: available.firstOrNull { it.id != player?.id && it.isOn }
-
-        if (player?.state == Display.STATE_OFF) {
-            Log.w(TAG, "Primary Thor display ${player.id} is OFF; Android exposes it but cannot be woken by this app")
-        }
-        if (panel == null) {
-            Log.w(TAG, "No usable secondary presentation display found")
-        }
-        return ThorDisplays(player?.id ?: defaultId, panel?.id, available)
+        return DisplayRoles.resolve(available,
+            DisplaySelection(preferences.getString("thor_player_display", null)?.toIntOrNull(), preferences.getString("thor_player_signature", null)),
+            DisplaySelection(preferences.getString("thor_panel_display", null)?.toIntOrNull(), preferences.getString("thor_panel_signature", null)))
     }
 
     private fun ThorDisplayInfo.stateName() = when (state) {

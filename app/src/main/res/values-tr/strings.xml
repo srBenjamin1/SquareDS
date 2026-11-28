@@ -662,4 +662,9 @@
     <string name="podcasts">Podcast\'ler</string>
     <string name="new_episodes">Podcast\'lerinden yeni bölümler</string>
     <string name="podcast_count">%1$d podcast</string>
+    <string name="squareds_maintained_by">SquareDS geliştirme ve bakım</string>
+    <string name="square_original_project">Orijinal Square projesi</string>
+    <string name="squareds_source_code">SquareDS kaynak kodu</string>
+    <string name="dual_screen_unavailable">Çift ekran kullanılamıyor. Oynatıcı ve kitaplık bu ekranda kalır.</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · seçilen düzeltmeler</string>
 </resources>

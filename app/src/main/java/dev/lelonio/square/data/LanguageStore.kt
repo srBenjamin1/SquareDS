@@ -143,6 +143,8 @@ class LanguageStore(context: Context) {
 val AppLanguages: List<Pair<String, String>> = listOf(
     "" to "",
     "en" to "English",
+    "vi" to "Tiếng Việt",
+    "zh-CN" to "简体中文",
     "it" to "Italiano",
     "es" to "Español",
     "fr" to "Français",

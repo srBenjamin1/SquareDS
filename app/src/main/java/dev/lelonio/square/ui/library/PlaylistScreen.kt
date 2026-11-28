@@ -15,6 +15,7 @@ import dev.lelonio.square.ui.player.GlassFilm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1121,49 +1122,51 @@ fun PlaylistScreen(
                         }
                     }
                 }
-                items(suggestions, key = { "suggested:" + it.uri }, contentType = { "suggestion" }) { track ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .thorFocus().clickable { onAddSuggestion(track) }
-                            .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Artwork(
-                            url = track.artworkUrl,
-                            title = track.name,
-                            modifier = Modifier.size(46.dp),
-                            corner = 8.dp,
-                            decodeSize = 46.dp,
-                        )
-                        Column(
+                itemsIndexed(suggestions, key = { _, track -> "suggested:" + track.uri }, contentType = { _, _ -> "suggestion" }) { index, track ->
+                    SwipeToQueue(onQueue = { onEnqueue(track) }) {
+                        Row(
                             Modifier
-                                .weight(1f)
-                                .padding(start = 14.dp),
+                                .fillMaxWidth()
+                                .thorFocus().combinedClickable(onClick = { onPlay(suggestions, index, false) }, onLongClick = { onTrackMenu(track) })
+                                .padding(start = 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                track.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Artwork(
+                                url = track.artworkUrl,
+                                title = track.name,
+                                modifier = Modifier.size(46.dp),
+                                corner = 8.dp,
+                                decodeSize = 46.dp,
                             )
-                            Text(
-                                track.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = { onAddSuggestion(track) }, modifier = Modifier.thorFocus()) {
-                            Icon(
-                                PhosphorIcons.Bold.Plus,
-                                contentDescription = stringResource(R.string.add_to_this_playlist),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(start = 14.dp),
+                            ) {
+                                Text(
+                                    track.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    track.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { onAddSuggestion(track) }, modifier = Modifier.thorFocus()) {
+                                Icon(
+                                    PhosphorIcons.Bold.Plus,
+                                    contentDescription = stringResource(R.string.add_to_this_playlist),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }

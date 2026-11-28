@@ -582,8 +582,10 @@ class PlaybackService : MediaLibraryService() {
                 AudioEffects.speed,
                 AudioEffects.pitch,
             ) { speed, pitch -> speed to pitch }.collect { (speed, pitch) ->
-                (player as? androidx.media3.exoplayer.ExoPlayer)?.playbackParameters =
-                    androidx.media3.common.PlaybackParameters(speed, pitch)
+                // Local playback is wrapped for FIFO; YouTube already applies these in its mixer.
+                val effectsPlayer = player.takeIf { playerKind == PlayerKind.LOCAL }
+                    ?: (player as? androidx.media3.exoplayer.ExoPlayer)
+                effectsPlayer?.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
             }
         }
 

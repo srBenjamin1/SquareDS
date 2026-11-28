@@ -3,7 +3,7 @@
     アプリ内に表示する日本語テキスト。
 -->
 <resources>
-    <string name="app_name">Square</string>
+    <string name="app_name">SquareDS</string>
 
     <!-- Shared -->
     <string name="back">戻る</string>
@@ -705,5 +705,10 @@
     <string name="podcasts">ポッドキャスト</string>
     <string name="new_episodes">フォロー中のポッドキャストの新着エピソード</string>
     <string name="podcast_count">%1$d 件のポッドキャスト</string>
+    <string name="squareds_maintained_by">SquareDS の開発とメンテナンス</string>
+    <string name="square_original_project">オリジナルの Square プロジェクト</string>
+    <string name="squareds_source_code">SquareDS のソースコード</string>
+    <string name="dual_screen_unavailable">デュアルスクリーンを利用できません。この画面でプレーヤーとライブラリを利用できます。</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · 選択した修正</string>
 </resources>
 

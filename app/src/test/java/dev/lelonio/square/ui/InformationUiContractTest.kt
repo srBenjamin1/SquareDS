@@ -36,8 +36,11 @@ class InformationUiContractTest {
         assertTrue(source(playerPath + "PlayerToolsContent.kt").contains("PlayerTool.INFO -> TrackInformationView("))
         assertTrue(source(playerPath + "PlayerScreen.kt").contains("Stage.INFO -> TrackInformationView("))
     }
-    @Test fun bothThorPlayAndEnqueuePreserveCatalogueIdentityExtras() {
-        val activity = source("dev/lelonio/square/thor/ui/ThorActivity.kt")
-        assertEquals(2, Regex("setExtras\\(dev\\.lelonio\\.square\\.ui\\.catalogIdentityExtras\\(track\\)\\.toBundle\\(\\)\\)").findAll(activity).count())
+    @Test fun bothActivitiesUseTheSharedPlaybackCommandPath() {
+        for (path in listOf("dev/lelonio/square/ui/MainActivity.kt", "dev/lelonio/square/thor/ui/ThorActivity.kt")) {
+            val activity = source(path)
+            assertTrue(activity.contains("PlaybackCommands(this) { controller }"))
+            assertFalse(activity.contains("MediaItem.Builder()"))
+        }
     }
 }

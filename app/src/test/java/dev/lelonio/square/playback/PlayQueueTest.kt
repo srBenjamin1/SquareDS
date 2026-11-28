@@ -126,4 +126,44 @@ class PlayQueueTest {
         assertNull(queue.shuffleOrder)
         assertEquals(queue.items, queue.originalTracks)
     }
+
+    @Test fun requestsAfterAdvancingStillFollowEarlierPendingRequests() {
+        val queue = queueOf(4)
+        queue.insertNext(listOf(track("x"), track("y")))
+        queue.currentIndex++ // x is now playing
+        queue.insertNext(listOf(track("z")))
+        assertEquals(listOf("0", "x", "y", "z", "1", "2", "3"), queue.titles)
+        assertEquals("x", queue.playing)
+    }
+
+    @Test fun automaticAppendDoesNotEnterTheManualBlock() {
+        val queue = queueOf(4)
+        queue.insertNext(listOf(track("x")))
+        queue.add(queue.items.size, listOf(track("radio")))
+        queue.insertNext(listOf(track("y")))
+        assertEquals(listOf("0", "x", "y", "1", "2", "3", "radio"), queue.titles)
+    }
+
+    @Test fun editingRepeatedManualSongsKeepsOccurrenceIdentity() {
+        val queue = queueOf(3)
+        queue.insertNext(listOf(track("x"), track("x"), track("y")))
+        val second = queue.idAt(2)
+        queue.remove(1, 2)
+        queue.move(2, 3, 1)
+        assertEquals(listOf("0", "y", "x", "1", "2"), queue.titles)
+        assertEquals(second, queue.idAt(2))
+        assertEquals(queue.items.size, queue.entries.map { it.id }.toSet().size)
+    }
+
+    @Test fun togglingShufflePreservesPendingManualFifoAndContext() {
+        val queue = queueOf(12, current = 3)
+        queue.insertNext(listOf(track("x"), track("y")))
+        repeat(4) {
+            queue.setShuffled(true)
+            assertEquals(listOf("3", "x", "y"), queue.titles.take(3))
+            queue.setShuffled(false)
+            assertEquals(listOf("x", "y"), queue.titles.drop(queue.currentIndex + 1).take(2))
+        }
+        assertEquals(14, queue.items.size)
+    }
 }

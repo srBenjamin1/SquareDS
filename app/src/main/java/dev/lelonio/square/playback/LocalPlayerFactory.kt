@@ -21,7 +21,9 @@ import dev.lelonio.square.data.LocalLibrary
 @OptIn(UnstableApi::class)
 object LocalPlayerFactory {
 
-    fun create(host: PlaybackHost): Player = ExoPlayer.Builder(host.context, renderers(host))
+    fun create(host: PlaybackHost): Player = PlayNextPlayer(build(host))
+
+    private fun build(host: PlaybackHost): ExoPlayer = ExoPlayer.Builder(host.context, renderers(host))
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(
                 ResolvingDataSource.Factory(

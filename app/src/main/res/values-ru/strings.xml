@@ -4,7 +4,7 @@
     base the rest of the locales fall back to.
 -->
 <resources>
-    <string name="app_name">Square</string>
+    <string name="app_name">SquareDS</string>
 
     <!-- Shared -->
     <string name="back">Назад</string>
@@ -678,4 +678,9 @@
     <string name="podcasts">Подкасты</string>
     <string name="new_episodes">Новые выпуски ваших подкастов</string>
     <string name="podcast_count">Подкастов: %1$d</string>
+    <string name="squareds_maintained_by">Разработка и поддержка SquareDS</string>
+    <string name="square_original_project">Оригинальный проект Square</string>
+    <string name="squareds_source_code">Исходный код SquareDS</string>
+    <string name="dual_screen_unavailable">Второй экран недоступен. Плеер и библиотека остаются на этом экране.</string>
+    <string name="squareds_upstream_reference">Square 2.11.2 · отдельные исправления</string>
 </resources>
